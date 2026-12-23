@@ -1,0 +1,35 @@
+name: Build APK from zip
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find and unzip project
+        run: |
+          ls -la
+          for z in *.zip; do [ -f "$z" ] && unzip -q -o "$z"; done || true
+          S=$(find . -name settings.gradle.kts -not -path './.git/*' | awk '{print length($0) " " $0}' | sort -rn | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$S" ]; then echo "No settings.gradle.kts found. Is the zip in the repo root?"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$S")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 4D4-Studio-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
